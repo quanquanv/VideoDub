@@ -1,0 +1,12 @@
+{
+  "default_voice_id": "temp_source",
+  "voices": {
+    "temp_source": {
+      "label": "Temporary source video voice (auto-clipped)",
+      "ref_wav": "/path/to/output/ref_voice_temp.wav",
+      "lang": "en",
+      "default_speed": 1.0,
+      "notes": "Auto-extracted 8s clean clip from source video audio."
+    }
+  }
+}

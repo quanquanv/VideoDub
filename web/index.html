@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VideoDub Studio — 本地多语种配音与双语字幕工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>VideoDub Studio</h1>
+        <span class="subtitle">本地多语种配音 &amp; 双语字幕开源工作台</span>
+      </div>
+    </div>
+    <div class="status-group">
+      <div class="pill" id="pill-indextts">
+        <span class="dot red" id="dot-indextts"></span>
+        <span>IndexTTS-2.5</span>
+        <span class="pill-detail" id="txt-indextts">检测中…</span>
+        <button class="btn-mini primary" id="btn-tts-start">启动</button>
+        <button class="btn-mini danger" id="btn-tts-stop" disabled>停止</button>
+      </div>
+      <div class="pill" id="pill-lm">
+        <span class="dot red" id="dot-lm"></span>
+        <span>LM Studio</span>
+        <span class="pill-detail" id="txt-lm">检测中…</span>
+      </div>
+      <div class="pill" id="pill-ffmpeg">
+        <span class="dot red" id="dot-ffmpeg"></span>
+        <span>ffmpeg-full</span>
+        <span class="pill-detail" id="txt-ffmpeg">检测中…</span>
+      </div>
+      <div class="pill" id="pill-mem">
+        <span>内存余量</span>
+        <span class="pill-detail" id="txt-mem">-- GiB</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Config Panel -->
+    <section class="panel config-panel">
+      <div class="card">
+        <h2>文件与任务</h2>
+        <label class="field">
+          <span>输入视频</span>
+          <div class="input-row">
+            <input type="text" id="inp-video" placeholder="/path/to/video.mp4" />
+            <button class="btn-sec" id="btn-pick-video">选择</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>输出目录</span>
+          <div class="input-row">
+            <input type="text" id="inp-outdir" placeholder="/path/to/output" />
+            <button class="btn-sec" id="btn-pick-outdir">选择</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>处理模式</span>
+          <select id="sel-mode">
+            <option value="dub">复用 transcript.json 配音</option>
+            <option value="pipeline">完整视频转写 + 双语字幕</option>
+          </select>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>视频讲解语言 (配音)</span>
+            <select id="sel-lang">
+              <option value="ja">日语 (ja)</option>
+              <option value="zh">中文 (zh)</option>
+              <option value="en">英文原声 (en)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>字幕语言</span>
+            <select id="sel-sub-lang">
+              <option value="ja_en">日英双语 (日上英下)</option>
+              <option value="zh_en">中英双语 (中上英下)</option>
+              <option value="ja">仅日文</option>
+              <option value="zh">仅中文</option>
+              <option value="en">仅英文</option>
+              <option value="none">无字幕</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>TTS 后端</span>
+          <select id="sel-backend">
+            <option value="indextts_http">IndexTTS HTTP (克隆声线)</option>
+            <option value="indextts_mlx_cli">IndexTTS MLX CLI (直调)</option>
+            <option value="macos_say">macOS say (兜底测试)</option>
+            <option value="dry_run">Dry-Run (仅对齐校验)</option>
+          </select>
+        </label>
+
+        <div class="field">
+          <span>参考音色 (voice_id)</span>
+          <div class="input-row">
+            <select id="sel-voice" style="flex:1"></select>
+            <button class="btn-mini" id="btn-preview-voice" title="试听当前参考音色">试听</button>
+            <button class="btn-mini danger" id="btn-delete-voice" title="删除自定义声线">删</button>
+          </div>
+          <audio id="voice-audio-preview" controls class="mini-audio hidden"></audio>
+          <div class="voice-actions">
+            <button class="btn-mini primary" id="btn-toggle-recorder">＋ 录制 / 导入我的声线</button>
+          </div>
+        </div>
+
+        <!-- Inline Voice Recorder Drawer -->
+        <div class="recorder-box hidden" id="recorder-box">
+          <div class="recorder-tip">建议在安静环境用平稳语速朗读 <strong>6–12 秒</strong>（会自动转码为 24kHz 单声道并做音量归一化）。</div>
+          <div class="grid-2">
+            <label class="field">
+              <span>声线 ID (英文/数字)</span>
+              <input type="text" id="rec-voice-id" placeholder="my_voice" />
+            </label>
+            <label class="field">
+              <span>显示名称</span>
+              <input type="text" id="rec-voice-label" placeholder="我的原声" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>录音语言</span>
+              <select id="rec-voice-lang">
+                <option value="zh">中文 (zh)</option>
+                <option value="ja">日语 (ja)</option>
+                <option value="en">英文 (en)</option>
+              </select>
+            </label>
+            <div class="field">
+              <span>麦克风录制</span>
+              <div class="input-row">
+                <button class="btn-mini primary" id="btn-rec-start">开始录音</button>
+                <button class="btn-mini danger" id="btn-rec-stop" disabled>停止</button>
+                <span class="rec-timer" id="rec-timer">00:00</span>
+              </div>
+            </div>
+          </div>
+          <audio id="rec-playback" controls class="mini-audio hidden"></audio>
+          <div class="input-row" style="margin-top:6px">
+            <input type="file" id="rec-file-input" accept="audio/*" style="font-size:11px;flex:1" />
+            <button class="btn-primary" id="btn-rec-save" style="flex:0 0 auto;padding:6px 12px">保存并选用</button>
+          </div>
+          <div class="rec-status" id="rec-status"></div>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>语速倍率 <strong id="val-speed">1.00x</strong></span>
+            <input type="range" id="rng-speed" min="0.7" max="1.4" step="0.05" value="1.0" />
+          </label>
+          <label class="field">
+            <span>仅测前 N 秒 (0=全片)</span>
+            <input type="number" id="inp-clip" min="0" step="10" value="0" />
+          </label>
+        </div>
+
+        <div class="checkbox-row">
+          <label><input type="checkbox" id="chk-resume" checked /> 断点续跑 (复用已有译文/音频)</label>
+          <label><input type="checkbox" id="chk-skip-tts" /> 仅生成字幕与讲义</label>
+        </div>
+
+        <div class="action-row">
+          <button class="btn-primary" id="btn-run-job">开始处理</button>
+          <button class="btn-danger" id="btn-stop-job" disabled>停止任务</button>
+          <button class="btn-sec" id="btn-open-outdir">打开目录</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>字幕样式（实时预览）</h2>
+          <button class="btn-mini" id="btn-save-style">保存预设</button>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>字体</span>
+            <select id="sty-font">
+              <option value="Hiragino Sans">Hiragino Sans (日文推荐)</option>
+              <option value="PingFang SC">PingFang SC (中文推荐)</option>
+              <option value="Hiragino Mincho ProN">Hiragino Mincho ProN</option>
+              <option value="BIZ UDGothic">BIZ UDGothic</option>
+              <option value="Arial Unicode MS">Arial Unicode MS</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>底板模式</span>
+            <select id="sty-box-mode">
+              <option value="pill">圆角共享底板</option>
+              <option value="outline">细描边无底板</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>主字幕字号 <strong id="val-zh-size">38px</strong></span>
+            <input type="range" id="sty-zh-size" min="22" max="54" value="38" />
+          </label>
+          <label class="field">
+            <span>英文字号 <strong id="val-en-size">22px</strong></span>
+            <input type="range" id="sty-en-size" min="14" max="34" value="22" />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>底部边距 MarginV <strong id="val-margin-v">23px</strong></span>
+            <input type="range" id="sty-margin-v" min="10" max="110" value="23" />
+          </label>
+          <label class="field">
+            <span>背景圆角 <strong id="val-radius">12px</strong></span>
+            <input type="range" id="sty-radius" min="0" max="28" value="12" />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>背景不透明度 <strong id="val-opacity">70%</strong></span>
+            <input type="range" id="sty-opacity" min="0" max="100" value="70" />
+          </label>
+          <label class="field">
+            <span>内边距 X/Y <strong id="val-pad">26 / 10</strong></span>
+            <div class="input-row">
+              <input type="range" id="sty-pad-x" min="8" max="48" value="26" />
+              <input type="range" id="sty-pad-y" min="4" max="24" value="10" />
+            </div>
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>主字幕色</span>
+            <input type="color" id="sty-zh-color" value="#ffffff" />
+          </label>
+          <label class="field">
+            <span>英文高亮色</span>
+            <input type="color" id="sty-en-color" value="#ffd270" />
+          </label>
+          <label class="field">
+            <span>底板颜色</span>
+            <input type="color" id="sty-pill-color" value="#101010" />
+          </label>
+        </div>
+      </div>
+
+      <details class="card">
+        <summary>高级服务参数</summary>
+        <div class="grid-2" style="margin-top:10px">
+          <label class="field">
+            <span>LM Studio URL</span>
+            <input type="text" id="inp-lm-url" />
+          </label>
+          <label class="field">
+            <span>LM Studio 模型</span>
+            <input type="text" id="inp-lm-model" />
+          </label>
+        </div>
+        <label class="field">
+          <span>IndexTTS HTTP URL</span>
+          <input type="text" id="inp-tts-url" />
+        </label>
+      </details>
+    </section>
+
+    <!-- Right Preview & Playback Panel -->
+    <section class="panel preview-panel">
+      <div class="preview-grid" id="preview-grid">
+        <!-- Collapsible Subtitle Preview Card -->
+        <div class="card" id="card-sub-preview">
+          <div class="card-head">
+            <h2>16:9 字幕样式预览</h2>
+            <div class="preview-tools">
+              <select id="sel-sample">
+                <option value="ja_short">示例：日语短句</option>
+                <option value="ja_long">示例：日语长句 (PMS)</option>
+                <option value="zh_short">示例：中英双语</option>
+              </select>
+              <input type="number" id="inp-frame-sec" min="0" value="12" style="width:62px" title="抽帧秒数" />
+              <button class="btn-mini" id="btn-load-frame">抽帧</button>
+              <button class="btn-mini" id="btn-collapse-sub">收起</button>
+            </div>
+          </div>
+          <div id="sub-preview-body">
+            <div class="stage" id="preview-stage">
+              <img id="stage-bg" alt="" />
+              <div class="stage-fallback" id="stage-fallback"></div>
+              <div class="sub-anchor" id="sub-anchor">
+                <div class="sub-pill" id="sub-pill">
+                  <div class="sub-primary" id="sub-primary">本日は、独立系ホテルが市場の信号を把握する方法を解説します。</div>
+                  <div class="sub-secondary" id="sub-secondary"></div>
+                </div>
+              </div>
+            </div>
+            <div class="stage-meta" id="stage-meta">尚未加载视频信息</div>
+          </div>
+        </div>
+
+        <!-- Inline Result Player Card -->
+        <div class="card" id="card-player">
+          <div class="card-head">
+            <h2>成片与配音预览</h2>
+            <span class="badge" id="player-name">未选择</span>
+          </div>
+          <div class="player-wrap">
+            <video id="result-video" controls class="media-player hidden"></video>
+            <audio id="result-audio" controls class="media-audio hidden"></audio>
+            <div class="player-empty" id="player-empty">
+              生成完成后可在此直接播放视频 / 配音 WAV，<br />也可以在下方「输出产物」点击任意文件播放。
+            </div>
+          </div>
+          <div class="stage-meta" id="player-meta">提示：浏览器原生支持 MP4 与 WAV；MKV 若无法播放可先点播 audio_ja.wav 或打开目录用 IINA/VLC。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>任务进度与日志</h2>
+          <span class="badge" id="job-badge">空闲</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar" id="progress-bar" style="width: 0%"></div>
+        </div>
+        <div class="progress-text" id="progress-text">等待启动任务…</div>
+        <div class="tabs">
+          <button class="tab active" data-tab="artifacts">输出产物 (点播)</button>
+          <button class="tab" data-tab="job">任务日志</button>
+          <button class="tab" data-tab="tts">IndexTTS 服务日志</button>
+        </div>
+        <div class="artifact-list" id="artifact-list">暂无产物</div>
+        <pre class="log-box hidden" id="log-job">准备就绪。</pre>
+        <pre class="log-box hidden" id="log-tts">IndexTTS 未启动。</pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

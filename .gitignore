@@ -1,0 +1,26 @@
+# OS & Python
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Personal voice recordings & local registry (do NOT publish personal voices)
+voices/*.wav
+voices/*.mp3
+voices/*.m4a
+voices/*.webm
+voices/registry.json
+
+# Generated media & outputs
+output/
+*.mp4
+*.mkv
+*.wav
+*.srt
+*.ass
+dub_status.json
+subtitle_style.json
+
+# Local models & caches
+models/
